@@ -12,18 +12,23 @@ export interface SolveResult {
 
 // ------------------------------------------------------------------
 // Cache for enumerateValidLines results
+// Stores all valid placements for a given (clue, length) pair
+// Caching avoids recomputing the same clue, therefore speeding up the process
 const placementCache = new Map<string, number[][]>();
 
+// Generates all binary sequences for the length of given clue
 function enumerateValidLines(clue: Clue, n: number): number[][] {
-  const key = `${clue.join(",")}|${n}`;
+  const key = `${clue.join(",")}|${n}`; // if computed, returns the cached results
   if (placementCache.has(key)) return placementCache.get(key)!;
 
   if (clue.length === 1 && clue[0] === 0) {
+    // treats if there is a [0] in the clue
     const res = [new Array(n).fill(0)];
     placementCache.set(key, res);
     return res;
   }
 
+  // returns the minimum amount of cells to place the remaining blocks
   function minRemaining(fromBlock: number): number {
     let s = 0;
     for (let i = fromBlock; i < clue.length; i++)
@@ -31,10 +36,15 @@ function enumerateValidLines(clue: Clue, n: number): number[][] {
     return s;
   }
 
+  // Recursive place function
   const results: number[][] = [];
 
+  // pos: current position in the line to start placing the next block
+  // blcokIdx: the block that we're placing
+  // cur: what we built so far
   function place(pos: number, blockIdx: number, cur: number[]) {
     if (blockIdx === clue.length) {
+      // No more blocks: fill rest with zeros
       const a = cur.slice();
       for (let i = pos; i < n; i++) a[i] = 0;
       results.push(a);
@@ -59,11 +69,14 @@ function enumerateValidLines(clue: Clue, n: number): number[][] {
 
 // ------------------------------------------------------------------
 // Deduce forced cells for a single line (row or column)
+// This function looks at partially filled lines and the clue
+// then returns the which cells must be filled or empty (forced)
 function deduceLine(
   clue: Clue,
   currentLine: (0 | 1 | null)[],
   _fixedIndices: Set<number>, // kept for API compatibility, unused here
 ): { forced: Map<number, 0 | 1>; impossible: boolean } {
+  // Finds compatible placements
   const n = currentLine.length;
   const allPlacements = enumerateValidLines(clue, n);
   const compatible: number[][] = [];
@@ -80,10 +93,12 @@ function deduceLine(
     if (ok) compatible.push(placement);
   }
 
+  // If uncompatable, it is unsolvable
   if (compatible.length === 0) {
     return { forced: new Map(), impossible: true };
   }
 
+  // Find the forced values
   const forced = new Map<number, 0 | 1>();
   for (let i = 0; i < n; i++) {
     const firstVal = compatible[0][i];
@@ -249,6 +264,8 @@ function solveBacktrack(
 
 // ------------------------------------------------------------------
 // Public API
+// Creates an empty grid of all null, then creates
+// sets to track which cells are fixed per row/col
 export function solveNonogram(rowClues: Clue[], colClues: Clue[]): SolveResult {
   const t0 = performance.now();
   const rows = rowClues.length;
@@ -311,9 +328,11 @@ export function solveNonogram(rowClues: Clue[], colClues: Clue[]): SolveResult {
     }
   }
 
+  // Backtracking search that launches the recursive solver
   const success = solveBacktrack(grid, rowClues, colClues, rowFixed, colFixed);
   const elapsed = performance.now() - t0;
 
+  // Returns results
   if (!success) {
     return {
       solution: null,
